@@ -1,0 +1,21 @@
+packages:
+  "framer-motion": "For page transitions, smooth enter animations, and micro-interactions"
+  "clsx": "Utility for conditionally joining classNames"
+  "tailwind-merge": "Utility to merge tailwind classes without style conflicts"
+  "lucide-react": "Beautiful consistent icons for the UI"
+  "date-fns": "For human-readable date formatting"
+  "sonner": "For premium toast notifications"
+images:
+  - path: "artifacts/lms/public/images/hero-bg.png"
+    description: "A clean, modern abstract geometric background in deep indigo, violet, and soft white light leaks, suitable for a professional online learning platform hero section. 8k resolution, elegant, premium corporate aesthetic."
+    aspect_ratio: "16:9"
+  - path: "artifacts/lms/public/images/logo.png"
+    description: "A minimalist modern logo icon for an education platform, consisting of an abstract geometric glowing book or spark in deep indigo and bright blue on a transparent background."
+    aspect_ratio: "1:1"
+  - path: "artifacts/lms/public/images/auth-bg.png"
+    description: "A soft, elegant frosted glass 3d geometric shapes background in subtle blue and silver tones for a login page background. Abstract and high-end."
+    aspect_ratio: "16:9"
+notes:
+  - "Monkey patching window.fetch in main.tsx to automatically inject the Bearer token for API requests made by the generated Orval client."
+  - "Using wouter for client-side routing as required."
+  - "Assuming generated hooks are available at @workspace/api-client-react"

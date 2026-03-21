@@ -1,0 +1,156 @@
+Build a complete full-stack LMS (Learning Management System) with AI 
+chatbot in a single Replit project. Build everything in one go, do not 
+stop in the middle. Use this exact setup:
+
+=== STACK ===
+- Frontend: React + Vite + Tailwind CSS (in /client folder)
+- Backend: Node.js + Express (in /server folder)  
+- Database: SQLite (use better-sqlite3, NO external DB needed)
+- Run both with concurrently in one Replit
+
+=== SQLITE SCHEMA ===
+Create database.db automatically on server start with these tables:
+
+users: id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, 
+name TEXT, created_at TEXT
+
+subjects: id INTEGER PRIMARY KEY, title TEXT, slug TEXT UNIQUE, 
+description TEXT, is_published INTEGER DEFAULT 0
+
+sections: id INTEGER PRIMARY KEY, subject_id INTEGER, title TEXT, 
+order_index INTEGER, FOREIGN KEY(subject_id) REFERENCES subjects(id)
+
+videos: id INTEGER PRIMARY KEY, section_id INTEGER, title TEXT, 
+description TEXT, youtube_url TEXT, order_index INTEGER, 
+duration_seconds INTEGER,
+FOREIGN KEY(section_id) REFERENCES sections(id)
+
+video_progress: id INTEGER PRIMARY KEY, user_id INTEGER, video_id 
+INTEGER, is_completed INTEGER DEFAULT 0, last_position_seconds INTEGER 
+DEFAULT 0, UNIQUE(user_id, video_id)
+
+refresh_tokens: id INTEGER PRIMARY KEY, user_id INTEGER, token_hash 
+TEXT, expires_at TEXT, revoked_at TEXT
+
+=== SEED DATA ===
+After creating tables, insert this demo data automatically:
+- 2 subjects: "JavaScript Fundamentals" and "Python Basics"
+- Each subject has 2 sections with 3 videos each
+- Use real YouTube video IDs (any public JS/Python tutorial videos)
+
+=== BACKEND API ===
+All routes under /api:
+
+POST /api/auth/register - {name, email, password} - hash password with 
+bcryptjs, return JWT access token (secret: "lms_jwt_secret_2024")
+
+POST /api/auth/login - {email, password} - return JWT token
+
+GET /api/subjects - return all published subjects (public)
+
+GET /api/subjects/:id - return subject details (public)
+
+GET /api/subjects/:id/tree - auth required - return sections with 
+videos, each video has locked:true/false (first video unlocked, rest 
+locked until previous completed)
+
+GET /api/videos/:id - auth required - return video details with 
+locked status, prev/next video ids
+
+GET /api/progress/:subjectId - auth required - return 
+{total, completed, percent}
+
+POST /api/progress/:videoId - auth required - body: 
+{is_completed, last_position_seconds} - upsert progress
+
+POST /api/chat - auth required - call Hugging Face API with this 
+EXACT code, no changes:
+
+  const hfResponse = await fetch(
+    "https://api-inference.huggingface.co/models/facebook/blenderbot-400M-distill",
+    {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer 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",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ inputs: req.body.message })
+    }
+  );
+  const hfData = await hfResponse.json();
+  if (hfData.error) {
+    return res.json({ reply: "I am still loading, please try again 
+in 20 seconds." });
+  }
+  res.json({ reply: hfData[0]?.generated_text || "Sorry, no response." 
+});
+
+GET /api/health - return {status:"ok"}
+
+=== AUTH MIDDLEWARE ===
+Verify JWT from Authorization: Bearer header
+Attach user id to req.userId
+
+=== FRONTEND PAGES ===
+/ - Home page: show all subjects as cards with title, description, 
+enroll button
+
+/login - Login form (email + password)
+
+/register - Register form (name + email + password)
+
+/subjects/:id - Subject overview with sections list
+
+/subjects/:id/video/:videoId - Video player page with:
+  - YouTube embed using iframe 
+    src="https://www.youtube.com/embed/VIDEOID"
+  - Left sidebar showing all sections and videos (locked ones show 
+    lock icon, clicking locked shows "Complete previous video first")
+  - Prev / Next buttons
+  - Below video: AI Chatbot panel with message history, input box, 
+    send button
+  - Mark as Complete button
+
+/profile - Show user name, email, progress on each subject
+
+=== CHATBOT UI ===
+Simple panel below the video player:
+- Title: "AI Course Assistant"
+- Shows message bubbles (user right, bot left)
+- Input box with Send button
+- On send: POST /api/chat with {message: userInput}
+- Show "Thinking..." while waiting
+- Display the reply
+
+=== STATE ===
+Use React Context for auth state: {user, token, login(), logout()}
+Store token in localStorage
+All API calls add header: Authorization: Bearer TOKEN
+
+=== REPLIT CONFIG ===
+Root package.json scripts:
+  "start": "concurrently \"node server/index.js\" \"vite 
+  client --port 3000\""
+  "build": "cd client && npm run build"
+
+Vite config proxy: forward /api to http://localhost:5000
+
+=== IMPORTANT RULES ===
+1. Use SQLite with better-sqlite3 only - no PostgreSQL, no MySQL, 
+   no external DB
+2. ALL imports must be static - never use import().then() for hooks
+3. Every React hook must be at top level of component only
+4. Hardcode the HF API key exactly as shown above in /api/chat
+5. After build, the app must work at the Replit preview URL
+6. Insert seed data only if tables are empty (check before inserting)
+7. Handle CORS: app.use(cors()) with credentials
+8. All fetch errors must be caught and return proper JSON responses
+9. Generate ALL files completely - no placeholder comments
+10. Make sure vite.config.js has proxy so /api calls reach the backend
+
+After building everything, run the app and confirm:
+- Home page loads with subjects
+- Login and register work  
+- Video page loads with YouTube player
+- Chatbot sends and receives messages
+- App is ready to publish

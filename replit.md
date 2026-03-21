@@ -11,86 +11,107 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Package manager**: pnpm
 - **TypeScript version**: 5.9
 - **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
+- **Database**: SQLite (better-sqlite3) — stored at `artifacts/api-server/database.db`
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild (CJS bundle)
+- **Build**: esbuild (ESM bundle)
+- **Auth**: JWT (jsonwebtoken + bcryptjs), secret: `lms_jwt_secret_2024`
 
 ## Structure
 
 ```text
 artifacts-monorepo/
 ├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
+│   ├── api-server/         # Express API server
+│   │   ├── src/
+│   │   │   ├── routes/     # health, auth, subjects, videos, progress, chat
+│   │   │   ├── middlewares/auth.ts  # JWT auth middleware
+│   │   │   └── lib/database.ts     # SQLite setup + seed data
+│   │   └── database.db     # SQLite database (auto-created)
+│   └── lms/                # React + Vite frontend (LMS)
+│       └── src/
+│           ├── context/AuthContext.tsx   # Auth state context
+│           ├── components/Navbar.tsx     # Top navigation
+│           ├── components/Chatbot.tsx    # AI chatbot component
+│           └── pages/
+│               ├── Home.tsx
+│               ├── Login.tsx
+│               ├── Register.tsx
+│               ├── SubjectOverview.tsx
+│               ├── VideoPlayer.tsx
+│               └── Profile.tsx
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
+│   └── db/                 # (legacy) Drizzle ORM — not used for LMS
+├── scripts/                # Utility scripts
 ├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
+├── tsconfig.base.json      # Shared TS options
 ├── tsconfig.json           # Root TS project references
 └── package.json            # Root package with hoisted devDeps
 ```
 
+## LMS Features
+
+- **Auth**: Register/Login with JWT tokens stored in localStorage
+- **Subjects**: JavaScript Fundamentals and Python Basics (seeded automatically)
+- **Video Player**: YouTube embed with locked/unlocked progression
+- **AI Chatbot**: Hugging Face BlenderBot below each video
+- **Progress Tracking**: Per-video completion with subject-level percent stats
+- **Profile**: User info with progress per subject
+
+## API Routes
+
+All routes under `/api`:
+- `GET /api/healthz` — health check
+- `POST /api/auth/register` — register new user
+- `POST /api/auth/login` — login
+- `GET /api/profile` — user profile + progress (auth required)
+- `GET /api/subjects` — all published subjects
+- `GET /api/subjects/:id` — subject detail
+- `GET /api/subjects/:id/tree` — subject with sections/videos + lock status (auth)
+- `GET /api/videos/:id` — video detail + prev/next (auth)
+- `GET /api/progress/:subjectId` — subject progress (auth)
+- `POST /api/progress/video/:videoId` — update progress (auth)
+- `POST /api/chat` — AI chatbot via Hugging Face (auth)
+
+## SQLite Schema
+
+- **users**: id, email, password_hash, name, created_at
+- **subjects**: id, title, slug, description, is_published
+- **sections**: id, subject_id, title, order_index
+- **videos**: id, section_id, title, description, youtube_url, order_index, duration_seconds
+- **video_progress**: id, user_id, video_id, is_completed, last_position_seconds (UNIQUE user+video)
+- **refresh_tokens**: id, user_id, token_hash, expires_at, revoked_at
+
 ## TypeScript & Composite Projects
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
-
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references.
 
 ## Root Scripts
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
+- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages
 - `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
 
 ## Packages
 
 ### `artifacts/api-server` (`@workspace/api-server`)
 
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
+Express 5 API server. Routes live in `src/routes/`. Uses better-sqlite3 for persistence.
 
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
 - `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
+- `pnpm --filter @workspace/api-server run build` — production esbuild bundle
 
-### `lib/db` (`@workspace/db`)
+### `artifacts/lms` (`@workspace/lms`)
 
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
+React + Vite frontend.
 
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
-
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
+- `pnpm --filter @workspace/lms run dev` — run dev server
+- `pnpm --filter @workspace/lms run build` — production build
 
 ### `lib/api-spec` (`@workspace/api-spec`)
 
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
-
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
+Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`).
 
 Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
