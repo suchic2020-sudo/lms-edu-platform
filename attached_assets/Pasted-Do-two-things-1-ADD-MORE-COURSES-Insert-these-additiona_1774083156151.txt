@@ -1,0 +1,93 @@
+Do two things:
+
+1. ADD MORE COURSES - Insert these additional subjects into the 
+database (only if they don't already exist, check by slug):
+
+Subject: "React JS Complete Course"
+slug: "react-js"
+description: "Master React from scratch - components, hooks, state management and building real projects"
+Section 1: "React Basics" - videos: "Introduction to React" (dGcsHjCl-Bw), "JSX and Components" (SqcY0GlETPk), "Props and State" (IYvD9oBCuJI)
+Section 2: "React Hooks" - videos: "useState Hook" (O6P86uwfdR0), "useEffect Hook" (0ZJgIjIuY7U), "Custom Hooks" (6ThXsUwLWvc)
+
+Subject: "Node.js Backend Development"  
+slug: "nodejs-backend"
+description: "Build powerful backend APIs with Node.js, Express and databases"
+Section 1: "Node Fundamentals" - videos: "What is Node.js" (TlB_eWDSMt4), "Node Modules" (xHLd36QoS4k), "File System" (U57kU311-nE)
+Section 2: "Express Framework" - videos: "Express Setup" (L72fhGm1tfE), "REST APIs" (fgTGADljAeg), "Middleware" (lY6icfhap2o)
+
+Subject: "Python Data Science"
+slug: "python-data-science"  
+description: "Learn data analysis, visualization and machine learning with Python"
+Section 1: "Python for Data" - videos: "NumPy Basics" (QUT1VHiLmmI), "Pandas Tutorial" (vmEHCJofvqg), "Data Visualization" (a9UrKTVEeZA)
+Section 2: "Machine Learning" - videos: "ML Introduction" (Gv9_4yMHFhI), "Scikit Learn" (0Lt9w8BxhTY), "Linear Regression" (nk2CQITm_eo)
+
+Subject: "Database & SQL"
+slug: "database-sql"
+description: "Master SQL databases, queries, joins and database design from basics to advanced"
+Section 1: "SQL Basics" - videos: "SQL Introduction" (HXV3zeQKqGY), "SELECT Queries" (p3qvj9hO_Bo), "Joins Explained" (9yeOJ0ZMUYw)
+Section 2: "Advanced SQL" - videos: "Subqueries" (nWeW3sCmD2k), "Indexes" (fsG1XaZEa78), "Database Design" (ztHopE5bKbU)
+
+Subject: "CSS and UI Design"
+slug: "css-ui-design"
+description: "Create beautiful responsive websites with CSS, Flexbox, Grid and modern design"
+Section 1: "CSS Fundamentals" - videos: "CSS Basics" (yfoY53QXEnI), "Flexbox" (fYq5PXgSsbE), "CSS Grid" (9zBsdzdE4sM)
+Section 2: "Modern CSS" - videos: "Animations" (YszOvzqMaHA), "Responsive Design" (srvUrn5pSPk), "Tailwind CSS" (pfaSUYaSgpY)
+
+Subject: "Git and GitHub"
+slug: "git-github"
+description: "Learn version control with Git and collaborate on projects using GitHub"
+Section 1: "Git Basics" - videos: "Git Introduction" (RGOj5yH7evk), "Commits and Branches" (e2IbciyFybY), "Merging" (XX-Ehs7HgKM)
+Section 2: "GitHub" - videos: "GitHub Setup" (nhNq2kIvi9s), "Pull Requests" (For9VtrltDI), "GitHub Actions" (R8_veQiYBjI)
+
+Use INSERT OR IGNORE so existing data is not affected.
+Set is_published = 1 for all new subjects.
+
+2. FIX AI CHATBOT - The chatbot shows "Sorry, I'm having trouble 
+connecting". Fix the /api/chat route with this exact code:
+
+router.post('/chat', authenticateToken, async (req, res) => {
+  try {
+    const { message } = req.body;
+    if (!message) return res.status(400).json({ error: 'Message required' });
+    
+    const hfResponse = await fetch(
+      "https://api-inference.huggingface.co/models/facebook/blenderbot-400M-distill",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer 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",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ 
+          inputs: message,
+          options: { wait_for_model: true }
+        })
+      }
+    );
+    
+    const data = await hfResponse.json();
+    
+    if (data.error) {
+      return res.json({ reply: "Model is warming up. Please send your message again in 10 seconds." });
+    }
+    
+    const reply = data[0]?.generated_text || 
+                  data?.generated_text || 
+                  "I understand your question. Please try rephrasing it.";
+    
+    return res.json({ reply });
+    
+  } catch (error) {
+    console.error('Chat error:', error);
+    return res.json({ reply: "Please try again in a moment." });
+  }
+});
+
+Make sure node-fetch or built-in fetch is available. 
+If fetch is not defined, add: import fetch from 'node-fetch'; 
+or const fetch = require('node-fetch');
+Check node version - if Node 18+ built-in fetch works fine.
+
+After fixing both, restart the server and confirm all 8 subjects 
+appear on home page and chatbot responds without error.
+Then click Publish.

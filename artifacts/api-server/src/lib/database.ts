@@ -10,6 +10,40 @@ export const db = new Database(dbPath);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
+const insertSubject = db.prepare(
+  "INSERT OR IGNORE INTO subjects (title, slug, description, is_published) VALUES (?, ?, ?, 1)"
+);
+const insertSection = db.prepare(
+  "INSERT INTO sections (subject_id, title, order_index) VALUES (?, ?, ?)"
+);
+const insertVideo = db.prepare(
+  "INSERT INTO videos (section_id, title, description, youtube_url, order_index, duration_seconds) VALUES (?, ?, ?, ?, ?, ?)"
+);
+
+function seedCourse(course: {
+  title: string;
+  slug: string;
+  description: string;
+  sections: { title: string; videos: { title: string; yt: string }[] }[];
+}) {
+  const existing = db.prepare("SELECT id FROM subjects WHERE slug = ?").get(course.slug) as { id: number } | undefined;
+  if (existing) return;
+
+  const subjectResult = insertSubject.run(course.title, course.slug, course.description);
+  const subjectId = subjectResult.lastInsertRowid;
+
+  for (let si = 0; si < course.sections.length; si++) {
+    const section = course.sections[si];
+    const sectionResult = insertSection.run(subjectId, section.title, si + 1);
+    const sectionId = sectionResult.lastInsertRowid;
+
+    for (let vi = 0; vi < section.videos.length; vi++) {
+      const video = section.videos[vi];
+      insertVideo.run(sectionId, video.title, "", video.yt, vi + 1, 600);
+    }
+  }
+}
+
 function initializeDatabase() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -65,53 +99,198 @@ function initializeDatabase() {
     );
   `);
 
-  const subjectCount = (db.prepare("SELECT COUNT(*) as count FROM subjects").get() as { count: number }).count;
+  // Seed all courses (INSERT OR IGNORE + slug check ensures idempotency)
+  seedCourse({
+    title: "JavaScript Fundamentals",
+    slug: "javascript-fundamentals",
+    description: "Learn the core concepts of JavaScript programming from variables and functions to async/await and modern ES6+ features.",
+    sections: [
+      {
+        title: "Getting Started with JavaScript",
+        videos: [
+          { title: "Introduction to JavaScript", yt: "dQw4w9WgXcQ" },
+          { title: "Variables and Data Types", yt: "PkZNo7MFNFg" },
+          { title: "Functions and Scope", yt: "xUI5Tsl2JpY" },
+        ],
+      },
+      {
+        title: "Advanced JavaScript",
+        videos: [
+          { title: "Arrays and Objects", yt: "oigfaZ5ApsM" },
+          { title: "Promises and Async/Await", yt: "PoRJizGit_0" },
+          { title: "ES6+ Features", yt: "NCwa_xi0Uuc" },
+        ],
+      },
+    ],
+  });
 
-  if (subjectCount === 0) {
-    const insertSubject = db.prepare(
-      "INSERT INTO subjects (title, slug, description, is_published) VALUES (?, ?, ?, ?)"
-    );
-    const insertSection = db.prepare(
-      "INSERT INTO sections (subject_id, title, order_index) VALUES (?, ?, ?)"
-    );
-    const insertVideo = db.prepare(
-      "INSERT INTO videos (section_id, title, description, youtube_url, order_index, duration_seconds) VALUES (?, ?, ?, ?, ?, ?)"
-    );
+  seedCourse({
+    title: "Python Basics",
+    slug: "python-basics",
+    description: "Start your Python journey with this comprehensive beginner course covering syntax, data structures, and object-oriented programming.",
+    sections: [
+      {
+        title: "Python Fundamentals",
+        videos: [
+          { title: "Python Introduction", yt: "kqtD5dpn9C8" },
+          { title: "Variables and Types in Python", yt: "_uQrJ0TkZlc" },
+          { title: "Control Flow", yt: "DZwmZ8Usvnk" },
+        ],
+      },
+      {
+        title: "Python Data Structures",
+        videos: [
+          { title: "Lists and Tuples", yt: "W8KRzm-HUcc" },
+          { title: "Dictionaries and Sets", yt: "daefaLgNkw0" },
+          { title: "Functions in Python", yt: "9Os0o3wzS_I" },
+        ],
+      },
+    ],
+  });
 
-    const jsSubject = insertSubject.run(
-      "JavaScript Fundamentals",
-      "javascript-fundamentals",
-      "Learn the core concepts of JavaScript programming from variables and functions to async/await and modern ES6+ features.",
-      1
-    );
+  seedCourse({
+    title: "React JS Complete Course",
+    slug: "react-js",
+    description: "Master React from scratch - components, hooks, state management and building real projects",
+    sections: [
+      {
+        title: "React Basics",
+        videos: [
+          { title: "Introduction to React", yt: "dGcsHjCl-Bw" },
+          { title: "JSX and Components", yt: "SqcY0GlETPk" },
+          { title: "Props and State", yt: "IYvD9oBCuJI" },
+        ],
+      },
+      {
+        title: "React Hooks",
+        videos: [
+          { title: "useState Hook", yt: "O6P86uwfdR0" },
+          { title: "useEffect Hook", yt: "0ZJgIjIuY7U" },
+          { title: "Custom Hooks", yt: "6ThXsUwLWvc" },
+        ],
+      },
+    ],
+  });
 
-    const jsSection1 = insertSection.run(jsSubject.lastInsertRowid, "Getting Started with JavaScript", 1);
-    insertVideo.run(jsSection1.lastInsertRowid, "Introduction to JavaScript", "What is JavaScript and how does it work in the browser?", "dQw4w9WgXcQ", 1, 600);
-    insertVideo.run(jsSection1.lastInsertRowid, "Variables and Data Types", "Learn about var, let, const, and JavaScript data types.", "PkZNo7MFNFg", 2, 900);
-    insertVideo.run(jsSection1.lastInsertRowid, "Functions and Scope", "Understanding function declarations, expressions, and scope.", "xUI5Tsl2JpY", 3, 720);
+  seedCourse({
+    title: "Node.js Backend Development",
+    slug: "nodejs-backend",
+    description: "Build powerful backend APIs with Node.js, Express and databases",
+    sections: [
+      {
+        title: "Node Fundamentals",
+        videos: [
+          { title: "What is Node.js", yt: "TlB_eWDSMt4" },
+          { title: "Node Modules", yt: "xHLd36QoS4k" },
+          { title: "File System", yt: "U57kU311-nE" },
+        ],
+      },
+      {
+        title: "Express Framework",
+        videos: [
+          { title: "Express Setup", yt: "L72fhGm1tfE" },
+          { title: "REST APIs", yt: "fgTGADljAeg" },
+          { title: "Middleware", yt: "lY6icfhap2o" },
+        ],
+      },
+    ],
+  });
 
-    const jsSection2 = insertSection.run(jsSubject.lastInsertRowid, "Advanced JavaScript", 2);
-    insertVideo.run(jsSection2.lastInsertRowid, "Arrays and Objects", "Working with arrays, objects, and their built-in methods.", "oigfaZ5ApsM", 1, 850);
-    insertVideo.run(jsSection2.lastInsertRowid, "Promises and Async/Await", "Mastering asynchronous JavaScript with promises and async/await.", "PoRJizGit_0", 2, 1100);
-    insertVideo.run(jsSection2.lastInsertRowid, "ES6+ Features", "Arrow functions, destructuring, spread operator, and more.", "NCwa_xi0Uuc", 3, 780);
+  seedCourse({
+    title: "Python Data Science",
+    slug: "python-data-science",
+    description: "Learn data analysis, visualization and machine learning with Python",
+    sections: [
+      {
+        title: "Python for Data",
+        videos: [
+          { title: "NumPy Basics", yt: "QUT1VHiLmmI" },
+          { title: "Pandas Tutorial", yt: "vmEHCJofvqg" },
+          { title: "Data Visualization", yt: "a9UrKTVEeZA" },
+        ],
+      },
+      {
+        title: "Machine Learning",
+        videos: [
+          { title: "ML Introduction", yt: "Gv9_4yMHFhI" },
+          { title: "Scikit Learn", yt: "0Lt9w8BxhTY" },
+          { title: "Linear Regression", yt: "nk2CQITm_eo" },
+        ],
+      },
+    ],
+  });
 
-    const pySubject = insertSubject.run(
-      "Python Basics",
-      "python-basics",
-      "Start your Python journey with this comprehensive beginner course covering syntax, data structures, and object-oriented programming.",
-      1
-    );
+  seedCourse({
+    title: "Database & SQL",
+    slug: "database-sql",
+    description: "Master SQL databases, queries, joins and database design from basics to advanced",
+    sections: [
+      {
+        title: "SQL Basics",
+        videos: [
+          { title: "SQL Introduction", yt: "HXV3zeQKqGY" },
+          { title: "SELECT Queries", yt: "p3qvj9hO_Bo" },
+          { title: "Joins Explained", yt: "9yeOJ0ZMUYw" },
+        ],
+      },
+      {
+        title: "Advanced SQL",
+        videos: [
+          { title: "Subqueries", yt: "nWeW3sCmD2k" },
+          { title: "Indexes", yt: "fsG1XaZEa78" },
+          { title: "Database Design", yt: "ztHopE5bKbU" },
+        ],
+      },
+    ],
+  });
 
-    const pySection1 = insertSection.run(pySubject.lastInsertRowid, "Python Fundamentals", 1);
-    insertVideo.run(pySection1.lastInsertRowid, "Python Introduction", "What is Python and why is it so popular?", "kqtD5dpn9C8", 1, 540);
-    insertVideo.run(pySection1.lastInsertRowid, "Variables and Types in Python", "Python variables, strings, numbers, and type conversion.", "_uQrJ0TkZlc", 2, 820);
-    insertVideo.run(pySection1.lastInsertRowid, "Control Flow", "If statements, loops, and conditional expressions in Python.", "DZwmZ8Usvnk", 3, 760);
+  seedCourse({
+    title: "CSS and UI Design",
+    slug: "css-ui-design",
+    description: "Create beautiful responsive websites with CSS, Flexbox, Grid and modern design",
+    sections: [
+      {
+        title: "CSS Fundamentals",
+        videos: [
+          { title: "CSS Basics", yt: "yfoY53QXEnI" },
+          { title: "Flexbox", yt: "fYq5PXgSsbE" },
+          { title: "CSS Grid", yt: "9zBsdzdE4sM" },
+        ],
+      },
+      {
+        title: "Modern CSS",
+        videos: [
+          { title: "Animations", yt: "YszOvzqMaHA" },
+          { title: "Responsive Design", yt: "srvUrn5pSPk" },
+          { title: "Tailwind CSS", yt: "pfaSUYaSgpY" },
+        ],
+      },
+    ],
+  });
 
-    const pySection2 = insertSection.run(pySubject.lastInsertRowid, "Python Data Structures", 2);
-    insertVideo.run(pySection2.lastInsertRowid, "Lists and Tuples", "Creating and manipulating lists and tuples in Python.", "W8KRzm-HUcc", 1, 680);
-    insertVideo.run(pySection2.lastInsertRowid, "Dictionaries and Sets", "Using dictionaries and sets for data storage.", "daefaLgNkw0", 2, 720);
-    insertVideo.run(pySection2.lastInsertRowid, "Functions in Python", "Defining functions, parameters, and return values.", "9Os0o3wzS_I", 3, 840);
-  }
+  seedCourse({
+    title: "Git and GitHub",
+    slug: "git-github",
+    description: "Learn version control with Git and collaborate on projects using GitHub",
+    sections: [
+      {
+        title: "Git Basics",
+        videos: [
+          { title: "Git Introduction", yt: "RGOj5yH7evk" },
+          { title: "Commits and Branches", yt: "e2IbciyFybY" },
+          { title: "Merging", yt: "XX-Ehs7HgKM" },
+        ],
+      },
+      {
+        title: "GitHub",
+        videos: [
+          { title: "GitHub Setup", yt: "nhNq2kIvi9s" },
+          { title: "Pull Requests", yt: "For9VtrltDI" },
+          { title: "GitHub Actions", yt: "R8_veQiYBjI" },
+        ],
+      },
+    ],
+  });
 }
 
 initializeDatabase();
