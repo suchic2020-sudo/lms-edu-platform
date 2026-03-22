@@ -1,5 +1,6 @@
 import { Router, IRouter } from "express";
 import { authMiddleware } from "../middlewares/auth.js";
+import Groq from "groq-sdk";
 
 const router: IRouter = Router();
 
@@ -8,33 +9,27 @@ router.post("/", authMiddleware, async (req, res) => {
     const { message } = req.body;
     if (!message) return res.status(400).json({ error: "Message required" });
 
-    const hfResponse = await fetch(
-      "https://api-inference.huggingface.co/models/microsoft/DialoGPT-medium",
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${process.env.HF_TOKEN}`,
-          "Content-Type": "application/json"
+    const groq = new Groq({
+      apiKey: process.env.GROQ_API_KEY
+    });
+
+    const completion = await groq.chat.completions.create({
+      messages: [
+        {
+          role: "system",
+          content: "You are a helpful course assistant for an online LMS. Answer student questions clearly and briefly in 2-3 sentences."
         },
-        body: JSON.stringify({
-          inputs: { text: message },
-          options: { wait_for_model: true }
-        })
-      }
-    );
+        {
+          role: "user",
+          content: message
+        }
+      ],
+      model: "llama-3.1-8b-instant",
+      max_tokens: 150
+    });
 
-    const data = await hfResponse.json() as any;
-    console.log("HF Response:", JSON.stringify(data));
-
-    if (data.error) {
-      return res.json({ reply: "Please send your message again in 10 seconds." });
-    }
-
-    const reply = data?.generated_text ||
-                  data[0]?.generated_text ||
-                  data?.conversation?.generated_responses?.slice(-1)[0] ||
+    const reply = completion.choices[0]?.message?.content ||
                   "Could you rephrase your question?";
-
     return res.json({ reply });
 
   } catch (error: any) {
