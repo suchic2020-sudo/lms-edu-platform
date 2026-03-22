@@ -1,13 +1,7 @@
 import { Router, IRouter } from "express";
 import { authMiddleware } from "../middlewares/auth.js";
-import OpenAI from "openai";
 
 const router: IRouter = Router();
-
-const openai = new OpenAI({
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-});
 
 router.post("/", authMiddleware, async (req, res) => {
   try {
@@ -17,19 +11,23 @@ router.post("/", authMiddleware, async (req, res) => {
       return;
     }
 
-    const completion = await openai.chat.completions.create({
-      model: "gpt-5-mini",
-      messages: [
-        {
-          role: "system",
-          content: "You are a helpful AI course assistant. Help students with their learning questions about programming, technology, and the courses they are studying. Be concise and educational.",
+    const hfResponse = await fetch(
+      "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer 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",
+          "Content-Type": "application/json"
         },
-        { role: "user", content: message },
-      ],
-      max_completion_tokens: 8192,
-    });
-
-    const reply = completion.choices[0]?.message?.content || "I understand your question. Please try rephrasing it.";
+        body: JSON.stringify({
+          inputs: `<s>[INST] You are a helpful course assistant. Answer this: ${message} [/INST]`,
+          parameters: { max_new_tokens: 150, return_full_text: false },
+          options: { wait_for_model: true }
+        })
+      }
+    );
+    const data = await hfResponse.json() as { generated_text?: string }[];
+    const reply = data[0]?.generated_text || "Please try again.";
     res.json({ reply });
   } catch (error) {
     console.error("Chat error:", error);
