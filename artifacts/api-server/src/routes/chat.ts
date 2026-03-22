@@ -9,15 +9,13 @@ router.post("/", authMiddleware, async (req, res) => {
     const { message } = req.body;
     if (!message) return res.status(400).json({ error: "Message required" });
 
-    const groq = new Groq({
-      apiKey: process.env.GROQ_API_KEY
-    });
+    const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
     const completion = await groq.chat.completions.create({
       messages: [
         {
           role: "system",
-          content: "You are a helpful course assistant for an online LMS. Answer student questions clearly and briefly in 2-3 sentences."
+          content: "You are a helpful course assistant. Answer briefly."
         },
         {
           role: "user",
@@ -28,13 +26,13 @@ router.post("/", authMiddleware, async (req, res) => {
       max_tokens: 150
     });
 
-    const reply = completion.choices[0]?.message?.content ||
-                  "Could you rephrase your question?";
+    const reply = completion.choices[0]?.message?.content || "Please rephrase.";
+    console.log("Groq reply:", reply);
     return res.json({ reply });
 
   } catch (error: any) {
-    console.error("Chat error:", error.message);
-    return res.json({ reply: "Please try again." });
+    console.error("Groq error:", error.message);
+    return res.status(500).json({ reply: error.message });
   }
 });
 
