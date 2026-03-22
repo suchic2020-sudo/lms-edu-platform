@@ -4,7 +4,7 @@ import Groq from "groq-sdk";
 
 const router: IRouter = Router();
 
-router.post("/", authMiddleware, async (req, res) => {
+router.post("/", async (req, res) => {
   try {
     const { message } = req.body;
     if (!message) return res.status(400).json({ error: "Message required" });

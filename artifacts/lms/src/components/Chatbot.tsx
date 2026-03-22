@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from "react";
-import { useChat } from "@workspace/api-client-react";
 import { Bot, Send, User, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -8,9 +7,8 @@ export function Chatbot() {
     { role: 'bot', text: "Hi! I'm your AI course assistant. Ask me anything about the content in this video or subject." }
   ]);
   const [input, setInput] = useState("");
+  const [isPending, setIsPending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  
-  const { mutateAsync: sendChat, isPending } = useChat();
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -22,15 +20,41 @@ export function Chatbot() {
     e.preventDefault();
     if (!input.trim() || isPending) return;
 
-    const userMessage = input.trim();
+    const inputMessage = input.trim();
     setInput("");
-    setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
+    setMessages(prev => [...prev, { role: 'user', text: inputMessage }]);
+    setIsPending(true);
 
     try {
-      const response = await sendChat({ data: { message: userMessage } });
-      setMessages(prev => [...prev, { role: 'bot', text: response.reply }]);
+      const token = localStorage.getItem('token') ||
+                    localStorage.getItem('lms_token') ||
+                    localStorage.getItem('authToken') ||
+                    localStorage.getItem('jwt');
+
+      if (!token) {
+        setMessages(prev => [...prev, {
+          role: 'bot',
+          text: 'Please log out and log in again, then try.'
+        }]);
+        setIsPending(false);
+        return;
+      }
+
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ message: inputMessage })
+      });
+
+      const data = await response.json();
+      setMessages(prev => [...prev, { role: 'bot', text: data.reply || "Could you rephrase your question?" }]);
     } catch (error) {
       setMessages(prev => [...prev, { role: 'bot', text: "Sorry, I'm having trouble connecting right now. Please try again later." }]);
+    } finally {
+      setIsPending(false);
     }
   };
 
@@ -58,8 +82,8 @@ export function Chatbot() {
               </div>
               <div className={cn(
                 "px-5 py-3.5 rounded-2xl text-sm leading-relaxed",
-                msg.role === 'user' 
-                  ? "bg-primary text-primary-foreground rounded-tr-sm shadow-md shadow-primary/20" 
+                msg.role === 'user'
+                  ? "bg-primary text-primary-foreground rounded-tr-sm shadow-md shadow-primary/20"
                   : "bg-secondary/50 text-foreground rounded-tl-sm border border-border/50"
               )}>
                 {msg.text}
